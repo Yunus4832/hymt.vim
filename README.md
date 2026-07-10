@@ -10,15 +10,54 @@ defaults to Chinese.
 
 - Vim 8.0+
 - The [`hymt`](https://github.com/Yunus4832/hymt) CLI installed and available in `PATH`
+- A configured translation backend for `hymt`, such as a local Hy-MT2 deployment
+  or another OpenAI-compatible LLM API
 
-Install the CLI first:
+Install the CLI:
 
 ```bash
 cargo install --git https://github.com/Yunus4832/hymt
 ```
 
+Then configure `hymt` before using this plugin. Installing the CLI alone is not
+enough: `hymt` needs a reachable OpenAI-compatible `/v1/chat/completions`
+endpoint, API key, and model configuration.
+
+For local Hy-MT2 deployment, see the upstream guide:
+
+- [Local Hy-MT2 with llama.cpp](https://github.com/Yunus4832/hymt/blob/main/docs/local-hymt2-llama-cpp.md)
+
+For an existing LLM API, create or edit the `hymt` config:
+
+```bash
+hymt init
+```
+
+Default config path:
+
+```text
+~/.config/hymt/config.toml
+```
+
+Example config:
+
+```toml
+base_url = "http://127.0.0.1:8000/v1"
+api_key = "local-hymt2"
+model = "tencent/Hy-MT2-1.8B-GGUF"
+
+from = "English"
+to = "中文"
+```
+
+Before using the Vim plugin, verify the CLI works in your shell:
+
+```bash
+echo "Hello world." | hymt
+```
+
 This plugin does not implement translation by itself. It delegates all
-translation work to the `hymt` CLI project.
+translation work to the configured `hymt` CLI project.
 
 ## Install
 

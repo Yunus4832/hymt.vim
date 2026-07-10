@@ -8,6 +8,8 @@
 
 - Vim 8.0+
 - 已安装 [`hymt`](https://github.com/Yunus4832/hymt) CLI，并且 `hymt` 命令在 `PATH` 中
+- 已经为 `hymt` 配置好可用的翻译后端，例如本地 Hy-MT2 部署，或者其他
+  OpenAI-compatible LLM API
 
 先安装 CLI：
 
@@ -15,7 +17,43 @@
 cargo install --git https://github.com/Yunus4832/hymt
 ```
 
-这个插件本身不实现翻译逻辑，所有翻译能力都依赖 `hymt` CLI 项目。
+然后先配置 `hymt`。只安装 CLI 还不能直接翻译：`hymt` 需要一个可访问的
+OpenAI-compatible `/v1/chat/completions` endpoint、API key 和 model 配置。
+
+如果使用本地 Hy-MT2 部署，请参考上游文档：
+
+- [使用 llama.cpp 本地运行 Hy-MT2](https://github.com/Yunus4832/hymt/blob/main/docs/local-hymt2-llama-cpp.zh-CN.md)
+
+如果使用已有的 LLM API，可以创建或编辑 `hymt` 配置：
+
+```bash
+hymt init
+```
+
+默认配置路径：
+
+```text
+~/.config/hymt/config.toml
+```
+
+配置示例：
+
+```toml
+base_url = "http://127.0.0.1:8000/v1"
+api_key = "local-hymt2"
+model = "tencent/Hy-MT2-1.8B-GGUF"
+
+from = "English"
+to = "中文"
+```
+
+使用 Vim 插件前，建议先在终端确认 CLI 可以正常翻译：
+
+```bash
+echo "Hello world." | hymt
+```
+
+这个插件本身不实现翻译逻辑，所有翻译能力都依赖已经配置好的 `hymt` CLI 项目。
 
 ## 安装
 
