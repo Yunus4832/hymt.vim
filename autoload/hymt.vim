@@ -19,12 +19,7 @@ function! hymt#TranslateVisual(raw_lang) abort
   if l:translation is# v:null
     return
   endif
-
-  if l:selection.mode ==# 'char'
-    call s:ReplaceCharRange(l:selection, l:translation)
-  else
-    call s:ReplaceLineRange(l:selection.start_line, l:selection.end_line, l:translation)
-  endif
+  call s:ReplaceSelection(l:selection, l:translation)
 endfunction
 
 function! hymt#TranslateWord(raw_lang) abort
@@ -46,7 +41,218 @@ function! hymt#TranslateWord(raw_lang) abort
   call setline('.', l:new_line)
 endfunction
 
-function! s:TranslateText(text, raw_lang) abort
+function! hymt#PreviewRange(line1, line2, raw_lang) abort
+  call s:PreviewText(join(getline(a:line1, a:line2), "\n"), a:raw_lang)
+endfunction
+
+function! hymt#PreviewWord(raw_lang) abort
+  call s:PreviewText(s:GetCurrentWord().text, a:raw_lang)
+endfunction
+
+function! hymt#PreviewVisual(raw_lang) abort
+  call s:PreviewText(s:GetVisualText(), a:raw_lang)
+endfunction
+
+function! hymt#TranslateMapped(scope, action, reverse) abort
+  let [l:from, l:to] = s:LanguagePair()
+  if a:reverse
+    let [l:from, l:to] = [l:to, l:from]
+  endif
+  if empty(l:from) || empty(l:to) || l:to ==? 'auto'
+    call s:Warn('hymt: configure a source and target language for this direction')
+    return
+  endif
+
+  if a:action ==# 'replace'
+    if a:scope ==# 'visual'
+      let l:selection = s:GetVisualSelection()
+      let l:translation = s:TranslateNonempty(l:selection.text, l:to, l:from)
+      if l:translation isnot# v:null
+        call s:ReplaceSelection(l:selection, l:translation)
+      endif
+    else
+      let l:translation = s:TranslateNonempty(getline('.'), l:to, l:from)
+      if l:translation isnot# v:null
+        call s:ReplaceLineRange(line('.'), line('.'), l:translation)
+      endif
+    endif
+    return
+  endif
+
+  if a:scope ==# 'visual'
+    let l:text = s:GetVisualText()
+  elseif a:scope ==# 'word'
+    let l:text = s:GetCurrentWord().text
+  else
+    let l:text = getline('.')
+  endif
+
+  if a:action ==# 'popup'
+    call s:PreviewText(l:text, l:to, l:from)
+  else
+    call s:EchoTranslation(l:text, l:to, l:from)
+  endif
+endfunction
+
+function! s:GetVisualText() abort
+  if empty(visualmode()) || line("'<") == 0 || line("'>") == 0
+    return ''
+  endif
+  if exists('*getregion')
+    let l:lines = getregion(getpos("'<"), getpos("'>"), {'type': visualmode()})
+    return join(l:lines, "\n")
+  endif
+  return s:GetVisualSelection().text
+endfunction
+
+let s:preview_popup = 0
+
+function! s:PreviewText(text, raw_lang, ...) abort
+  if !has('popupwin')
+    call s:Warn('hymt: translation preview requires Vim with +popupwin')
+    return
+  endif
+
+  if s:preview_popup
+    call popup_close(s:preview_popup)
+    let s:preview_popup = 0
+  endif
+
+  let l:translation = s:TranslateNonempty(a:text, a:raw_lang, get(a:000, 0, ''))
+  if l:translation is# v:null
+    return
+  endif
+
+  let l:width = min([72, max([2, &columns - 5])])
+  let s:preview_popup = popup_atcursor(s:PreviewLines(l:translation, l:width), {
+        \ 'border': [],
+        \ 'padding': [0, 1, 0, 1],
+        \ 'maxwidth': l:width,
+        \ 'maxheight': min([12, max([1, (&lines - 4) / 2])]),
+        \ 'moved': 'any',
+        \ 'wrap': 0,
+        \ 'filter': function('s:PreviewFilter'),
+        \ })
+endfunction
+
+function! s:EchoTranslation(text, to, from) abort
+  let l:translation = s:TranslateNonempty(a:text, a:to, a:from)
+  if l:translation is# v:null
+    return
+  endif
+  let l:copied = s:CopyToClipboard(l:translation)
+  for l:line in split(l:translation, "\n", 1)
+    echomsg l:line
+  endfor
+  if !l:copied
+    call s:Warn('hymt: could not copy to the system clipboard')
+  endif
+endfunction
+
+function! s:CopyToClipboard(text) abort
+  if has('clipboard_working') || (exists('v:clipmethod') && v:clipmethod !=# 'none')
+    let l:register = has('unnamedplus') ? '+' : '*'
+    if setreg(l:register, a:text, 'v') == 0
+      return 1
+    endif
+  endif
+
+  if !empty($WAYLAND_DISPLAY) && executable('wl-copy')
+    call system('wl-copy > /dev/null 2>&1', a:text)
+    if v:shell_error == 0
+      return 1
+    endif
+  endif
+  if !empty($DISPLAY)
+    for l:command in ['xclip -selection clipboard -in', 'xsel --clipboard --input']
+      if executable(split(l:command)[0])
+        call system(l:command . ' > /dev/null 2>&1', a:text)
+        if v:shell_error == 0
+          return 1
+        endif
+      endif
+    endfor
+  endif
+  if has('mac') && executable('pbcopy')
+    call system('pbcopy', a:text)
+    return v:shell_error == 0
+  endif
+  return 0
+endfunction
+
+function! s:LanguagePair() abort
+  let l:languages = {'from': 'English', 'to': '中文'}
+  let l:config_home = exists('$XDG_CONFIG_HOME') ? $XDG_CONFIG_HOME : expand('~/.config')
+  let l:config = empty(l:config_home) ? 'hymt/config.toml' : l:config_home . '/hymt/config.toml'
+  let l:escapes = {'n': "\n", 'r': "\r", 't': "\t", '"': '"', '\': '\'}
+  if filereadable(l:config)
+    for l:line in readfile(l:config)
+      " Read the language settings using the same quoted strings as the CLI.
+      let l:entry = matchlist(l:line, '^\s*\(from\|to\)\s*=\s*\(.*\)$')
+      if empty(l:entry)
+        continue
+      endif
+      let l:quoted = matchlist(l:entry[2], '^"\(\%([^"\\]\|\\.\)*\)"')
+      let l:languages[l:entry[1]] = empty(l:quoted)
+            \ ? trim(matchstr(l:entry[2], '^[^#]*'))
+            \ : substitute(l:quoted[1], '\\\(.\)', '\=get(l:escapes, submatch(1), submatch(0))', 'g')
+    endfor
+  endif
+  return [get(g:, 'hymt_default_from', exists('$HYMT_FROM') ? $HYMT_FROM : l:languages.from),
+        \ get(g:, 'hymt_default_to', exists('$HYMT_TO') ? $HYMT_TO : l:languages.to)]
+endfunction
+
+function! s:TranslateNonempty(text, to, from) abort
+  let l:translation = s:TranslateText(a:text, a:to, a:from)
+  if l:translation isnot# v:null && empty(trim(l:translation))
+    call s:Warn('hymt: no translation returned')
+    return v:null
+  endif
+  return l:translation
+endfunction
+
+function! s:PreviewLines(translation, width) abort
+  let l:lines = []
+  for l:line in split(a:translation, "\n", 1)
+    " Give long paragraphs separate buffer lines for Vim's popup scrollbar.
+    let l:row = ''
+    for l:char in split(l:line, '\zs')
+      if !empty(l:row) && strdisplaywidth(l:row . l:char) > a:width
+        let l:break = match(l:row, '\s\+\S*$')
+        if l:break > 0
+          call add(l:lines, strpart(l:row, 0, l:break))
+          let l:row = substitute(strpart(l:row, l:break), '^\s\+', '', '')
+        else
+          call add(l:lines, l:row)
+          let l:row = ''
+        endif
+      endif
+      let l:row .= l:char
+    endfor
+    call add(l:lines, l:row)
+  endfor
+  return l:lines
+endfunction
+
+function! s:PreviewFilter(id, key) abort
+  if a:key ==# "\<Esc>"
+    call popup_close(a:id)
+    return 1
+  endif
+  if a:key ==# "\<PageDown>" || a:key ==# "\<PageUp>"
+    let l:view = popup_getpos(a:id)
+    let l:last = len(getbufline(winbufnr(a:id), 1, '$')) - l:view.core_height + 1
+    if l:last > 1
+      let l:step = a:key ==# "\<PageDown>" ? l:view.core_height : -l:view.core_height
+      let l:first = min([l:last, max([1, l:view.firstline + l:step])])
+      call popup_setoptions(a:id, {'firstline': l:first})
+      return 1
+    endif
+  endif
+  return 0
+endfunction
+
+function! s:TranslateText(text, raw_lang, ...) abort
   if empty(trim(a:text))
     call s:Warn('hymt: no text selected')
     return v:null
@@ -55,6 +261,10 @@ function! s:TranslateText(text, raw_lang) abort
   let l:to = empty(a:raw_lang) ? get(g:, 'hymt_default_to', '中文') : a:raw_lang
   let l:command = get(g:, 'hymt_command', 'hymt')
   let l:cmd = shellescape(l:command) . ' --to ' . shellescape(l:to)
+  let l:from = get(a:000, 0, '')
+  if !empty(l:from)
+    let l:cmd .= ' --from ' . shellescape(l:from)
+  endif
   let l:output = system(l:cmd, a:text)
 
   if v:shell_error != 0
@@ -137,6 +347,14 @@ function! s:ReplaceLineRange(line1, line2, translation) abort
   endif
   if len(l:replacement) > 1
     call append(a:line1, l:replacement[1:])
+  endif
+endfunction
+
+function! s:ReplaceSelection(selection, translation) abort
+  if a:selection.mode ==# 'char'
+    call s:ReplaceCharRange(a:selection, a:translation)
+  else
+    call s:ReplaceLineRange(a:selection.start_line, a:selection.end_line, a:translation)
   endif
 endfunction
 

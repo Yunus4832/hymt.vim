@@ -2,9 +2,7 @@
 
 Vim plugin for translating selected text with the [`hymt`](https://github.com/Yunus4832/hymt) CLI.
 
-It provides functions, commands, and default mappings that replace the current
-line, current word, or selected text with translated text. The target language
-defaults to Chinese.
+Preview translations in a Vim popup, display and copy them, or replace text in the buffer.
 
 ## Requirements
 
@@ -77,19 +75,16 @@ Plug '~/Desktop/code/hymt.vim'
 
 Default mappings live under `<leader>h`.
 
-| Mode | Mapping | Action |
+Lowercase keys translate from the configured `from` language to `to`. Uppercase keys reverse the direction. The default pair is English and Chinese.
+
+| Mapping | Normal mode | Visual mode |
 | --- | --- | --- |
-| Normal | `<leader>ht` | Translate current line to the default language |
-| Normal | `<leader>hl` | Translate current line to the default language |
-| Normal | `<leader>hL` | Translate current line to English |
-| Normal | `<leader>hw` | Translate current word to the default language |
-| Normal | `<leader>hW` | Translate current word to English |
-| Normal | `<leader>hc` | Translate current line to Chinese |
-| Normal | `<leader>he` | Translate current line to English |
-| Visual | `<leader>ht` | Translate selection to the default language |
-| Visual | `<leader>hs` | Translate selection to the default language |
-| Visual | `<leader>hc` | Translate selection to Chinese |
-| Visual | `<leader>he` | Translate selection to English |
+| `<leader>hl` / `<leader>hL` | Preview translation of the current line | Preview translation of the selection |
+| `<leader>hw` / `<leader>hW` | Preview translation of the word under the cursor | |
+| `<leader>hy` / `<leader>hY` | Display the current line's translation and copy it to the system clipboard | Display the selection's translation and copy it to the system clipboard |
+| `<leader>hr` / `<leader>hR` | Replace the current line with its translation | Replace the selection with its translation, using whole lines in Visual Block mode |
+
+Copy mappings use Vim's system clipboard when available. Terminal Vim can also use `wl-copy`, `xclip`, `xsel`, or `pbcopy`. The displayed translation is available in `:messages`.
 
 You can also run the command manually:
 
@@ -108,10 +103,31 @@ You can also translate a line range:
 :10,20Hymt English
 ```
 
+### Popup preview
+
+Preview requires Vim with `+popupwin`. The translation appears near the cursor
+and leaves the original buffer intact. Press `Esc` or move the cursor to close it.
+Use `PageUp` and `PageDown` to scroll longer translations.
+Vim builds with `getregion()` preview the selected columns in Visual Block mode.
+Older builds preview the full lines spanned by the block.
+
+```vim
+:HymtPreview English
+:HymtPreviewWord 中文
+:HymtPreviewVisual Japanese
+:10,20HymtPreview English
+```
+
+`HymtPreviewVisual` uses the most recent Visual selection. Use
+`:'<,'>HymtPreview` to preview all lines spanned by a selection.
+
 ## Configuration
+
+The bidirectional mappings use the CLI's `from` and `to` settings. Vim variables take precedence, followed by `HYMT_FROM` and `HYMT_TO`, the CLI config file, and the English and Chinese defaults. Reverse translation requires a specific `from` language, such as `English`.
 
 ```vim
 let g:hymt_command = 'hymt'
+let g:hymt_default_from = 'English'
 let g:hymt_default_to = '中文'
 ```
 
@@ -131,6 +147,11 @@ nmap <leader>c <Plug>(hymt-line-to-chinese)
 xmap <leader>t <Plug>(hymt-visual)
 xmap <leader>e <Plug>(hymt-visual-to-english)
 xmap <leader>c <Plug>(hymt-visual-to-chinese)
+nmap <leader>p <Plug>(hymt-preview)
+nmap <leader>P <Plug>(hymt-preview-word)
+xmap <leader>p <Plug>(hymt-preview-visual)
+nmap <leader>y <Plug>(hymt-copy-forward)
+xmap <leader>Y <Plug>(hymt-copy-reverse)
 ```
 
 Public functions:
@@ -140,6 +161,9 @@ call hymt#TranslateRange(1, 3, 'English')
 call hymt#TranslateLine('中文')
 call hymt#TranslateWord('English')
 call hymt#TranslateVisual('')
+call hymt#PreviewRange(1, 3, 'English')
+call hymt#PreviewWord('中文')
+call hymt#PreviewVisual('')
 ```
 
 `hymt.vim` delegates translation to the `hymt` CLI, so CLI config and

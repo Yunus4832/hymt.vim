@@ -2,7 +2,7 @@
 
 用 [`hymt`](https://github.com/Yunus4832/hymt) CLI 翻译 Vim 选区的插件。
 
-插件提供函数、命令和默认按键映射，会用译文替换当前行、当前词或选中的文本。目标语言默认是中文。
+在 Vim 弹窗中预览译文、显示并复制译文，或直接替换缓冲区中的文本。
 
 ## 依赖
 
@@ -73,19 +73,16 @@ Plug '~/Desktop/code/hymt.vim'
 
 默认映射都在 `<leader>h` 下面。
 
-| 模式 | 映射 | 行为 |
+小写键按配置的 `from` → `to` 翻译，大写键反向翻译。缺省语言对是英文和中文。
+
+| 映射 | 普通模式 | 可视模式 |
 | --- | --- | --- |
-| Normal | `<leader>ht` | 翻译当前行到默认语言 |
-| Normal | `<leader>hl` | 翻译当前行到默认语言 |
-| Normal | `<leader>hL` | 翻译当前行到英文 |
-| Normal | `<leader>hw` | 翻译当前词到默认语言 |
-| Normal | `<leader>hW` | 翻译当前词到英文 |
-| Normal | `<leader>hc` | 翻译当前行到中文 |
-| Normal | `<leader>he` | 翻译当前行到英文 |
-| Visual | `<leader>ht` | 翻译选区到默认语言 |
-| Visual | `<leader>hs` | 翻译选区到默认语言 |
-| Visual | `<leader>hc` | 翻译选区到中文 |
-| Visual | `<leader>he` | 翻译选区到英文 |
+| `<leader>hl` / `<leader>hL` | 弹窗预览当前行 | 弹窗预览选区 |
+| `<leader>hw` / `<leader>hW` | 弹窗预览光标下的词 | |
+| `<leader>hy` / `<leader>hY` | 显示当前行的译文并复制到系统剪贴板 | 显示选区的译文并复制到系统剪贴板 |
+| `<leader>hr` / `<leader>hR` | 用译文替换当前行 | 用译文替换选区，块选区按整行替换 |
+
+复制映射优先使用 Vim 的系统剪贴板。终端 Vim 也可以通过 `wl-copy`、`xclip`、`xsel` 或 `pbcopy` 复制。译文同时会显示在消息区，可以用 `:messages` 回看。
 
 也可以手动执行命令：
 
@@ -104,10 +101,28 @@ Plug '~/Desktop/code/hymt.vim'
 :10,20Hymt English
 ```
 
+### 弹窗预览
+
+预览需要带 `+popupwin` 的 Vim。译文会显示在光标旁，原缓冲区内容保持原样。按 `Esc` 或移动光标可关闭弹窗。
+较长的译文可以用 `PageUp` 和 `PageDown` 翻页。
+支持 `getregion()` 的 Vim 可以预览块选区内的文本，旧版本会预览块选区覆盖的整行。
+
+```vim
+:HymtPreview English
+:HymtPreviewWord 中文
+:HymtPreviewVisual Japanese
+:10,20HymtPreview English
+```
+
+`HymtPreviewVisual` 使用最近一次可视选区。也可以用 `:'<,'>HymtPreview` 预览选区覆盖的整行。
+
 ## 配置
+
+双向映射读取 `hymt` CLI 的 `from` 和 `to`。优先级从高到低为 Vim 变量、`HYMT_FROM` 和 `HYMT_TO` 环境变量、CLI 配置文件、英文和中文的缺省值。反向翻译要求 `from` 为具体语言，例如 `English`。
 
 ```vim
 let g:hymt_command = 'hymt'
+let g:hymt_default_from = 'English'
 let g:hymt_default_to = '中文'
 ```
 
@@ -127,6 +142,11 @@ nmap <leader>c <Plug>(hymt-line-to-chinese)
 xmap <leader>t <Plug>(hymt-visual)
 xmap <leader>e <Plug>(hymt-visual-to-english)
 xmap <leader>c <Plug>(hymt-visual-to-chinese)
+nmap <leader>p <Plug>(hymt-preview)
+nmap <leader>P <Plug>(hymt-preview-word)
+xmap <leader>p <Plug>(hymt-preview-visual)
+nmap <leader>y <Plug>(hymt-copy-forward)
+xmap <leader>Y <Plug>(hymt-copy-reverse)
 ```
 
 可直接调用的函数：
@@ -136,6 +156,9 @@ call hymt#TranslateRange(1, 3, 'English')
 call hymt#TranslateLine('中文')
 call hymt#TranslateWord('English')
 call hymt#TranslateVisual('')
+call hymt#PreviewRange(1, 3, 'English')
+call hymt#PreviewWord('中文')
+call hymt#PreviewVisual('')
 ```
 
 `hymt.vim` 会调用 `hymt` CLI 完成翻译，所以 CLI 的配置文件和
