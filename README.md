@@ -73,6 +73,9 @@ Plug '~/Desktop/code/hymt.vim'
 
 ## Usage
 
+Open `:help hymt` in Vim for the plugin help. For a manual installation, generate
+the help tags with `:helptags ALL` after adding the plugin to `runtimepath`.
+
 Default mappings live under `<leader>h`.
 
 Lowercase keys translate from the configured `from` language to `to`. Uppercase keys reverse the direction. The default pair is English and Chinese.

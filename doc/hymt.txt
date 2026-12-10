@@ -1,0 +1,106 @@
+*hymt.txt*    Translate Vim text with the hymt CLI
+
+                                                        *hymt* *hymt.vim*
+Preview a translation in a popup, display and copy it, or replace text in the
+current buffer. Install the `hymt` executable and configure its translation
+backend before using the plugin.
+
+    Default mappings  |hymt-mappings|
+    Commands          |hymt-commands|
+    Configuration     |hymt-configuration|
+    Custom mappings   |hymt-plug-mappings|
+
+==============================================================================
+DEFAULT MAPPINGS                                              *hymt-mappings*
+
+Lowercase keys translate from the configured `from` language to `to`.
+Uppercase keys reverse the direction. The default pair is English and Chinese.
+See |hymt-configuration| to change the pair.
+
+Mapping                      Normal mode             Visual mode ~
+<Leader>hl / <Leader>hL      Preview current line    Preview selected text
+<Leader>hw / <Leader>hW      Preview current word
+<Leader>hy / <Leader>hY      Show and copy line      Show and copy selection
+<Leader>hr / <Leader>hR      Replace current line    Replace selected text
+
+                                                        *hymt-popup-preview*
+Preview requires Vim with +popupwin. The translation appears near the cursor.
+Press <Esc> or move the cursor to close it. Scroll long translations with
+<PageUp> and <PageDown>.
+
+Vim builds with |getregion()| can preview and copy the selected columns in
+Visual Block mode. Older builds use the full lines spanned by the block.
+Replacement in Visual Block mode uses the full lines.
+
+                                                            *hymt-clipboard*
+Copy mappings display the translation in the message area. See |:messages| to
+read it again. Copy uses Vim's system clipboard when available. Terminal Vim
+can use `wl-copy` on Wayland, `xclip` or `xsel` on X11, or `pbcopy` on macOS.
+
+==============================================================================
+COMMANDS                                                      *hymt-commands*
+
+The optional [language] sets the target language and can include spaces.
+It defaults to |g:hymt_default_to| or Chinese. The CLI sets the source.
+
+                                                                      *:Hymt*
+:[range]Hymt [language]         Replace the given lines or the current line.
+                                                                  *:HymtLine*
+:HymtLine [language]            Replace the current line.
+                                                                  *:HymtWord*
+:HymtWord [language]            Replace the word under the cursor.
+                                                                *:HymtVisual*
+:HymtVisual [language]          Replace the most recent Visual selection.
+                                                               *:HymtPreview*
+:[range]HymtPreview [language]  Preview the given lines or the current line.
+                                                           *:HymtPreviewWord*
+:HymtPreviewWord [language]     Preview the word under the cursor.
+                                                         *:HymtPreviewVisual*
+:HymtPreviewVisual [language]   Preview the most recent Visual selection.
+
+Examples: >vim
+    :10,20HymtPreview Brazilian Portuguese
+    :'<,'>HymtPreview English
+    :HymtWord Chinese
+<
+==============================================================================
+CONFIGURATION                                            *hymt-configuration*
+
+Put these settings in your |vimrc|.
+
+                                                             *g:hymt_command*
+g:hymt_command                 CLI executable name or path. Default: 'hymt'.
+
+                                                        *g:hymt_default_from*
+g:hymt_default_from            Source language for lowercase directional keys.
+                               Reverse translation requires a concrete source
+                               language, such as 'English'.
+
+                                                          *g:hymt_default_to*
+g:hymt_default_to              Target language for lowercase directional keys
+                               and default target for the Ex commands.
+
+For directional keys, Vim variables take precedence, followed by `HYMT_FROM`
+and `HYMT_TO`, then the CLI config file and the English and Chinese defaults.
+The CLI config is `$XDG_CONFIG_HOME/hymt/config.toml` or, when
+`XDG_CONFIG_HOME` is unset, `~/.config/hymt/config.toml`.
+
+                                                 *g:hymt_no_default_mappings*
+g:hymt_no_default_mappings     Set to 1 to disable the default key bindings.
+                               The |<Plug>| targets remain available.
+
+==============================================================================
+CUSTOM MAPPINGS                                          *hymt-plug-mappings*
+
+Use |:nmap| or |:xmap| to assign your own keys. Each name below is a |<Plug>|
+target. For example: >vim
+    nmap <Leader>p <Plug>(hymt-preview-forward)
+    xmap <Leader>Y <Plug>(hymt-copy-reverse)
+<
+Mode           Forward target                     Reverse target ~
+Normal/Visual  (hymt-preview-forward)             (hymt-preview-reverse)
+Normal         (hymt-preview-word-forward)        (hymt-preview-word-reverse)
+Normal/Visual  (hymt-copy-forward)                (hymt-copy-reverse)
+Normal/Visual  (hymt-replace-forward)             (hymt-replace-reverse)
+
+vim:tw=78:ts=8:noet:ft=help:norl:

@@ -71,6 +71,8 @@ Plug '~/Desktop/code/hymt.vim'
 
 ## 使用
 
+在 Vim 中执行 `:help hymt` 即可查看插件帮助。手动安装时，将插件加入 `runtimepath` 后执行 `:helptags ALL` 生成帮助索引。
+
 默认映射都在 `<leader>h` 下面。
 
 小写键按配置的 `from` → `to` 翻译，大写键反向翻译。缺省语言对是英文和中文。
