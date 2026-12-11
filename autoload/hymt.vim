@@ -1,5 +1,7 @@
 " Public API for hymt.vim.
 
+let s:default_system_prompt = 'Translate faithfully and naturally. Preserve formatting. Preserve every documentation comment delimiter and XML tag exactly, including the opening and closing lines. Keep XML attributes and code identifiers unchanged. Output only the translation.'
+
 function! hymt#TranslateRange(line1, line2, raw_lang) abort
   let l:text = join(getline(a:line1, a:line2), "\n")
   let l:translation = s:TranslateReplacement(l:text, a:raw_lang, '')
@@ -260,7 +262,9 @@ function! s:TranslateText(text, raw_lang, ...) abort
 
   let l:to = empty(a:raw_lang) ? get(g:, 'hymt_default_to', '中文') : a:raw_lang
   let l:command = get(g:, 'hymt_command', 'hymt')
+  let l:prompt = get(g:, 'hymt_system_prompt', s:default_system_prompt)
   let l:cmd = shellescape(l:command) . ' --to ' . shellescape(l:to)
+        \ . ' --system-prompt ' . shellescape(l:prompt)
   let l:from = get(a:000, 0, '')
   if !empty(l:from)
     let l:cmd .= ' --from ' . shellescape(l:from)

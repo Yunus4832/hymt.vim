@@ -134,6 +134,16 @@ let g:hymt_default_from = 'English'
 let g:hymt_default_to = '中文'
 ```
 
+Use a `hymt` CLI build that supports `--system-prompt`. Vim passes its own
+system prompt, which preserves documentation comment delimiters and XML tags
+and attributes. To override it, set `g:hymt_system_prompt` in your vimrc:
+
+```vim
+let g:hymt_system_prompt = 'Preserve comment markers and XML tags. Output only the translation.'
+```
+
+Set it to an empty string to omit the system message.
+
 Disable default mappings:
 
 ```vim

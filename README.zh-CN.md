@@ -128,6 +128,15 @@ let g:hymt_default_from = 'English'
 let g:hymt_default_to = '中文'
 ```
 
+需要使用支持 `--system-prompt` 的 `hymt` CLI。Vim 会传入自己的系统提示词，
+要求保留文档注释标记、XML 标签和属性。可在 vimrc 中覆盖：
+
+```vim
+let g:hymt_system_prompt = '保留注释标记和 XML 标签，只输出译文。'
+```
+
+设置为空字符串时省略系统消息。
+
 如果不想启用默认按键映射：
 
 ```vim
