@@ -2,11 +2,11 @@
 
 function! hymt#TranslateRange(line1, line2, raw_lang) abort
   let l:text = join(getline(a:line1, a:line2), "\n")
-  let l:translation = s:TranslateText(l:text, a:raw_lang)
+  let l:translation = s:TranslateReplacement(l:text, a:raw_lang, '')
   if l:translation is# v:null
     return
   endif
-  call s:ReplaceLineRange(a:line1, a:line2, l:translation)
+  call s:ReplaceLines(a:line1, a:line2, split(l:translation, "\n", 1))
 endfunction
 
 function! hymt#TranslateLine(raw_lang) abort
@@ -15,7 +15,7 @@ endfunction
 
 function! hymt#TranslateVisual(raw_lang) abort
   let l:selection = s:GetVisualSelection()
-  let l:translation = s:TranslateText(l:selection.text, a:raw_lang)
+  let l:translation = s:TranslateReplacement(l:selection.text, a:raw_lang, '')
   if l:translation is# v:null
     return
   endif
@@ -29,7 +29,7 @@ function! hymt#TranslateWord(raw_lang) abort
     return
   endif
 
-  let l:translation = s:TranslateText(l:word.text, a:raw_lang)
+  let l:translation = s:TranslateReplacement(l:word.text, a:raw_lang, '')
   if l:translation is# v:null
     return
   endif
@@ -38,7 +38,7 @@ function! hymt#TranslateWord(raw_lang) abort
   let l:new_line = strpart(l:line, 0, l:word.start_col - 1)
         \ . l:translation
         \ . strpart(l:line, l:word.end_col - 1)
-  call setline('.', l:new_line)
+  call s:ReplaceLines(line('.'), line('.'), split(l:new_line, "\n", 1))
 endfunction
 
 function! hymt#PreviewRange(line1, line2, raw_lang) abort
@@ -66,14 +66,14 @@ function! hymt#TranslateMapped(scope, action, reverse) abort
   if a:action ==# 'replace'
     if a:scope ==# 'visual'
       let l:selection = s:GetVisualSelection()
-      let l:translation = s:TranslateNonempty(l:selection.text, l:to, l:from)
+      let l:translation = s:TranslateReplacement(l:selection.text, l:to, l:from)
       if l:translation isnot# v:null
         call s:ReplaceSelection(l:selection, l:translation)
       endif
     else
-      let l:translation = s:TranslateNonempty(getline('.'), l:to, l:from)
+      let l:translation = s:TranslateReplacement(getline('.'), l:to, l:from)
       if l:translation isnot# v:null
-        call s:ReplaceLineRange(line('.'), line('.'), l:translation)
+        call s:ReplaceLines(line('.'), line('.'), split(l:translation, "\n", 1))
       endif
     endif
     return
@@ -335,18 +335,45 @@ function! s:GetCurrentWord() abort
         \ }
 endfunction
 
-function! s:ReplaceLineRange(line1, line2, translation) abort
-  let l:replacement = split(a:translation, "\n", 1)
-  if empty(l:replacement)
-    let l:replacement = ['']
+function! s:TranslateReplacement(text, to, from) abort
+  let l:source = split(a:text, "\n", 1)
+  let l:input = join(map(copy(l:source), {_, line -> trim(line, " \t")}), "\n")
+  let l:translation = s:TranslateNonempty(l:input, a:to, a:from)
+  if l:translation is# v:null
+    return v:null
   endif
+  let l:lines = map(split(l:translation, "\n", 1), {_, line -> trim(line, " \t\r")})
+  let l:result = filter(copy(l:lines), {_, line -> !empty(line)})
+  let l:slots = filter(range(len(l:source)), {_, i -> !empty(trim(l:source[i], " \t"))})
+  if len(l:slots) != len(l:result)
+    let l:indent = matchstr(l:source[0], '^[ \t]*')
+    let l:lines = map(l:lines, {_, line -> empty(line) ? '' : l:indent . line})
+    let l:lines[-1] .= matchstr(l:source[-1], '[ \t]*$')
+    return join(l:lines, "\n")
+  endif
+  for l:i in range(len(l:slots))
+    let l:index = l:slots[l:i]
+    let l:line = l:source[l:index]
+    let l:source[l:index] = matchstr(l:line, '^[ \t]*') . l:result[l:i]
+          \ . matchstr(l:line, '[ \t]*$')
+  endfor
+  return join(l:source, "\n")
+endfunction
 
-  call setline(a:line1, l:replacement[0])
-  if a:line2 > a:line1
-    execute (a:line1 + 1) . ',' . a:line2 . 'delete _'
+function! s:ReplaceLines(line1, line2, replacement) abort
+  let l:overlap = min([a:line2 - a:line1 + 1, len(a:replacement)])
+  let l:head = a:replacement[: l:overlap - 1]
+  let l:changed = getline(a:line1, a:line1 + l:overlap - 1) !=# l:head
+  if l:changed
+    call setline(a:line1, l:head)
   endif
-  if len(l:replacement) > 1
-    call append(a:line1, l:replacement[1:])
+  if l:changed && (len(a:replacement) > l:overlap || a:line1 + l:overlap <= a:line2)
+    undojoin
+  endif
+  if len(a:replacement) > l:overlap
+    call append(a:line2, a:replacement[l:overlap :])
+  elseif a:line1 + l:overlap <= a:line2
+    execute (a:line1 + l:overlap) . ',' . a:line2 . 'delete _'
   endif
 endfunction
 
@@ -354,30 +381,17 @@ function! s:ReplaceSelection(selection, translation) abort
   if a:selection.mode ==# 'char'
     call s:ReplaceCharRange(a:selection, a:translation)
   else
-    call s:ReplaceLineRange(a:selection.start_line, a:selection.end_line, a:translation)
+    call s:ReplaceLines(a:selection.start_line, a:selection.end_line, split(a:translation, "\n", 1))
   endif
 endfunction
 
 function! s:ReplaceCharRange(selection, translation) abort
-  let l:replacement = split(a:translation, "\n", 1)
-  if empty(l:replacement)
-    let l:replacement = ['']
-  endif
-
   let l:prefix = strcharpart(getline(a:selection.start_line), 0, a:selection.start_char)
   let l:suffix = strcharpart(getline(a:selection.end_line), a:selection.end_char + 1)
-
-  let l:new_lines = copy(l:replacement)
+  let l:new_lines = split(a:translation, "\n", 1)
   let l:new_lines[0] = l:prefix . l:new_lines[0]
-  let l:new_lines[-1] = l:new_lines[-1] . l:suffix
-
-  call setline(a:selection.start_line, l:new_lines[0])
-  if a:selection.end_line > a:selection.start_line
-    execute (a:selection.start_line + 1) . ',' . a:selection.end_line . 'delete _'
-  endif
-  if len(l:new_lines) > 1
-    call append(a:selection.start_line, l:new_lines[1:])
-  endif
+  let l:new_lines[-1] .= l:suffix
+  call s:ReplaceLines(a:selection.start_line, a:selection.end_line, l:new_lines)
 endfunction
 
 function! s:VisualBounds() abort
